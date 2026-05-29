@@ -1,54 +1,61 @@
-import logging
-import sys
 from logging.handlers import TimedRotatingFileHandler
+import logging
 from pathlib import Path
+import sys
 
 from app.core.config import get_settings
 
-LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+_configured = False
 
 
 def setup_logging() -> None:
-    """Configure console and daily file logging."""
+    """Configure application logging with console and daily rotating files."""
+
+    global _configured
+    if _configured:
+        return
 
     settings = get_settings()
     log_dir = Path(settings.log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
 
-    level = logging.DEBUG if settings.app_debug else logging.INFO
-    formatter = logging.Formatter(LOG_FORMAT)
+    log_level = getattr(logging, settings.log_level.upper(), logging.INFO)
+    formatter = logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+    )
+
+    root_logger = logging.getLogger()
+    root_logger.setLevel(log_level)
+    root_logger.handlers.clear()
 
     console_handler = logging.StreamHandler(sys.stdout)
-    console_handler.setLevel(level)
+    console_handler.setLevel(log_level)
     console_handler.setFormatter(formatter)
 
-    info_handler = TimedRotatingFileHandler(
-        filename=log_dir / "app.log",
-        when="midnight",
+    app_handler = TimedRotatingFileHandler(
+        log_dir / "app.log",
+        when="D",
         interval=1,
-        backupCount=30,
+        backupCount=14,
         encoding="utf-8",
     )
-    info_handler.setLevel(logging.INFO)
-    info_handler.setFormatter(formatter)
-    info_handler.suffix = "%Y-%m-%d"
+    app_handler.setLevel(logging.INFO)
+    app_handler.setFormatter(formatter)
 
     error_handler = TimedRotatingFileHandler(
-        filename=log_dir / "error.log",
-        when="midnight",
+        log_dir / "error.log",
+        when="D",
         interval=1,
         backupCount=30,
         encoding="utf-8",
     )
     error_handler.setLevel(logging.ERROR)
     error_handler.setFormatter(formatter)
-    error_handler.suffix = "%Y-%m-%d"
 
-    logging.basicConfig(
-        level=level,
-        handlers=[console_handler, info_handler, error_handler],
-        force=True,
-    )
+    root_logger.addHandler(console_handler)
+    root_logger.addHandler(app_handler)
+    root_logger.addHandler(error_handler)
+    _configured = True
 
 
 def get_logger(name: str) -> logging.Logger:

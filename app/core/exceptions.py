@@ -22,31 +22,23 @@ def build_error_response(code: int, message: str) -> dict[str, object | None]:
     return error_response(code=code, message=message).model_dump()
 
 
-def log_exception(request: Request, exc: Exception) -> None:
-    logger.exception("Unhandled error: path=%s error=%s", request.url.path, str(exc))
-
-
 async def app_exception_handler(request: Request, exc: AppException) -> JSONResponse:
-    logger.error("Application error: path=%s code=%s", request.url.path, exc.code)
+    logger.error("Application error: path=%s code=%s message=%s", request.url.path, exc.code, exc.message)
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content=build_error_response(exc.code, exc.message),
     )
 
 
-async def http_exception_handler(
-    request: Request, exc: StarletteHTTPException
-) -> JSONResponse:
-    logger.warning("HTTP error: path=%s status=%s", request.url.path, exc.status_code)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    logger.warning("HTTP error: path=%s status=%s detail=%s", request.url.path, exc.status_code, exc.detail)
     return JSONResponse(
         status_code=exc.status_code,
         content=build_error_response(exc.status_code, str(exc.detail)),
     )
 
 
-async def validation_exception_handler(
-    request: Request, exc: RequestValidationError
-) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     logger.warning("Validation error: path=%s errors=%s", request.url.path, exc.errors())
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
